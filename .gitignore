@@ -40,3 +40,8 @@ build/
 .env
 .idea
 .mvn
+
+## Directories and Files
+docs
+
+*.log
