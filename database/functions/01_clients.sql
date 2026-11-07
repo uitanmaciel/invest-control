@@ -52,6 +52,38 @@ END IF;
 END;
 $$;
 
+--===================
+-- LIST ALL
+--===================
+
+CREATE OR REPLACE FUNCTION fn_client_list_all(
+    p_page INTEGER DEFAULT 1,
+    p_page_size INTEGER DEFAULT 10
+)
+RETURNS SETOF clients
+LANGUAGE plpgsql
+STABLE
+AS $$
+BEGIN
+    IF p_page IS NULL OR p_page < 1 THEN
+        RAISE EXCEPTION 'Page must be greater than zero';
+    END IF;
+
+    IF p_page_size IS NULL
+       OR p_page_size < 1
+       OR p_page_size > 100 THEN
+        RAISE EXCEPTION 'Page size must be between 1 and 100';
+    END IF;
+
+    RETURN QUERY
+    SELECT c.*
+    FROM clients c
+    ORDER BY c.name ASC, c.client_id ASC
+    LIMIT p_page_size
+    OFFSET ((p_page::BIGINT - 1) * p_page_size);
+END;
+$$;
+
 --==============================
 -- PAGINATION - COUNT FUNCTIONS
 --==============================

@@ -72,6 +72,24 @@ public class JdbcClientRepository implements ClientRepository {
     }
 
     @Override
+    public List<Client> listAll(Pagination pagination) {
+        try (Connection c = factory.open();
+             PreparedStatement ps = c.prepareStatement("SELECT * FROM fn_client_list_all(?, ?)")) {
+            ps.setInt(1, pagination.page());
+            ps.setInt(2, pagination.size());
+            try (ResultSet rs = ps.executeQuery()) {
+                List<Client> clients = new ArrayList<>();
+                while (rs.next()) {
+                    clients.add(map(rs));
+                }
+                return clients;
+            }
+        } catch (SQLException e) {
+            throw DatabaseErrorTranslator.translate(e);
+        }
+    }
+
+    @Override
     public Optional<Client> findById(UUID id) {
         try (Connection c = factory.open();
              PreparedStatement ps = c.prepareStatement("SELECT * FROM fn_client_get_by_id(?)")) {

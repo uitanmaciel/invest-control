@@ -16,4 +16,5 @@ public interface ClientRepository {
     void delete(UUID id);
     Optional<Client> findById(UUID id);
     List<Client> findByName(Name name, Pagination pagination);
+    List<Client> listAll(Pagination pagination);
 }

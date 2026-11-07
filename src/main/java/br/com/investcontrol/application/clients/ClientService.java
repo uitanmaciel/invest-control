@@ -47,6 +47,10 @@ public class ClientService {
         return repository.findById(id);
     }
 
+    public List<Client> listAll(int page) {
+        return repository.listAll(Pagination.of(page, PAGE_SIZE));
+    }
+
     public List<Client> findByName(String name, int page) {
         return repository.findByName(Name.of(name), Pagination.of(page, PAGE_SIZE));
     }

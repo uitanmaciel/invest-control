@@ -30,6 +30,7 @@ class AccountServiceTest {
         public void update(Client c) { }
         public void delete(UUID id) { }
         public List<Client> findByName(Name n, Pagination p) { return List.of(); }
+        public List<Client> listAll(Pagination p) { return List.of(); }
         public Optional<Client> findById(UUID id) {
             return id.equals(existingClient)
                     ? Optional.of(Client.restore(id, Name.of("Maria"), ProtectedCpf.restore("h"),
