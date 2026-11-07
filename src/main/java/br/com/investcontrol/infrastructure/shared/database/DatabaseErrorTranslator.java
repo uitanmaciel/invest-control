@@ -28,7 +28,7 @@ public final class DatabaseErrorTranslator {
     public static BusinessException translate(SQLException e) {
         LOG.log(Level.SEVERE, "Database error, SQLState=" + e.getSQLState(), e);
         return switch (String.valueOf(e.getSQLState())) {
-            case "23505" -> new BusinessException("Já existe um registro com esses dados (CPF, e-mail ou número da conta).");
+            case "23505" -> new BusinessException("Já existe um registro com esses dados.");
             case "23503" -> new BusinessException("Existem registros vinculados a este item.");
             case "P0001" -> new BusinessException("Registro não encontrado.");
             default -> new BusinessException("Não foi possível concluir a operação. Tente novamente mais tarde.");

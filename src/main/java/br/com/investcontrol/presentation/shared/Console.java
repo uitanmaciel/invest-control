@@ -4,15 +4,20 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Scanner;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 
 /** Text input and output on the terminal. */
 public class Console {
 
     private final Scanner scanner = new Scanner(System.in);
 
+    /** Throws when the input ends, so menus stop instead of repeating forever. */
     public String read(String label) {
         System.out.print(label + ": ");
-        return scanner.hasNextLine() ? scanner.nextLine().trim() : "";
+        if (!scanner.hasNextLine()) {
+            throw new InputClosedException();
+        }
+        return scanner.nextLine().trim();
     }
 
     public int readOption(String label) {
@@ -38,5 +43,41 @@ public class Console {
         }
         int choice = readOption("Número do item (0 para cancelar)");
         return choice >= 1 && choice <= items.size() ? Optional.of(items.get(choice - 1)) : Optional.empty();
+    }
+
+    /** Lists pages of items and returns the one picked, or empty. Asks before each next page. */
+    public <T> Optional<T> choosePaged(String emptyMessage, IntFunction<List<T>> fetchPage, int pageSize,
+                                       Function<T, String> description) {
+        int page = 1;
+        while (true) {
+            List<T> items = fetchPage.apply(page);
+            if (items.isEmpty()) {
+                show(page == 1 ? emptyMessage : "Não há mais resultados.");
+                return Optional.empty();
+            }
+            Optional<T> chosen = choose(items, description);
+            if (chosen.isPresent() || items.size() < pageSize || !confirm("Ver próxima página?")) {
+                return chosen;
+            }
+            page++;
+        }
+    }
+
+    /** Shows every page of items, asking before each next page. */
+    public <T> void showPaged(String emptyMessage, IntFunction<List<T>> fetchPage, int pageSize,
+                              Function<T, String> description) {
+        int page = 1;
+        while (true) {
+            List<T> items = fetchPage.apply(page);
+            if (items.isEmpty()) {
+                show(page == 1 ? emptyMessage : "Não há mais resultados.");
+                return;
+            }
+            items.forEach(item -> show(description.apply(item)));
+            if (items.size() < pageSize || !confirm("Ver próxima página?")) {
+                return;
+            }
+            page++;
+        }
     }
 }

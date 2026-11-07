@@ -7,7 +7,6 @@ import br.com.investcontrol.domain.clients.valueobjects.Name;
 import br.com.investcontrol.domain.clients.valueobjects.Phone;
 import br.com.investcontrol.domain.shared.exceptions.BusinessException;
 
-import java.util.List;
 import java.util.Optional;
 
 public class ClientMenu {
@@ -51,20 +50,8 @@ public class ClientMenu {
     /** Searches by name and lets the user pick a client; also used by the account menu. */
     public Optional<Client> select() {
         String name = console.read("Parte do nome");
-        int page = 1;
-        while (true) {
-            List<Client> clients = service.findByName(name, page);
-            if (clients.isEmpty()) {
-                console.show(page == 1 ? "Nenhum cliente encontrado." : "Não há mais resultados.");
-                return Optional.empty();
-            }
-            Optional<Client> chosen = console.choose(clients, this::describe);
-            if (chosen.isPresent() || clients.size() < ClientService.PAGE_SIZE
-                    || !console.confirm("Ver próxima página?")) {
-                return chosen;
-            }
-            page++;
-        }
+        return console.choosePaged("Nenhum cliente encontrado.",
+                page -> service.findByName(name, page), ClientService.PAGE_SIZE, this::describe);
     }
 
     private void register() {
