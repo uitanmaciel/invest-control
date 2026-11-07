@@ -10,10 +10,15 @@ CREATE OR REPLACE PROCEDURE sp_client_create(
 )
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    v_account_id UUID;
 BEGIN
     INSERT INTO clients(name, cpf, email, phone)
     VALUES(p_name, p_cpf, p_email, p_phone)
     RETURNING client_id INTO p_client_id;
+
+    -- every client gets one active account in the same transaction, numbered by the sequence
+    CALL sp_account_create(p_client_id, v_account_id);
 END;
 $$;
 

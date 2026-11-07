@@ -56,6 +56,9 @@ CREATE TABLE accounts
         CHECK (LENGTH(TRIM(number)) > 0)
 );
 
+-- account numbers are 6 digits, zero-padded, handed out in order (see sp_client_create)
+CREATE SEQUENCE IF NOT EXISTS seq_account_number START WITH 1;
+
 CREATE INDEX idx_accounts_client_status ON accounts(client_id, status);
 
 -- ====================================================================

@@ -72,7 +72,8 @@ BEGIN
             '(71) 9' || lpad(i::text, 4, '0') || '-' || lpad(i::text, 4, '0'),
             v_client);
 
-        CALL sp_account_create(v_client, 'IC-' || lpad(i::text, 5, '0'), 'ACTIVE', NULL, v_account);
+        -- sp_client_create already opened the account
+        SELECT account_id INTO v_account FROM accounts WHERE client_id = v_client;
 
         -- deposit first, so the trades below have cash
         CALL sp_transaction_create(v_account, NULL, 'C', 50000 + i * 1000, NULL, v_transaction);
