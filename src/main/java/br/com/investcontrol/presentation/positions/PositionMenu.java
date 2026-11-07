@@ -6,9 +6,16 @@ import br.com.investcontrol.domain.positions.Position;
 import br.com.investcontrol.domain.shared.exceptions.BusinessException;
 import br.com.investcontrol.presentation.accounts.AccountMenu;
 import br.com.investcontrol.presentation.shared.Console;
+import br.com.investcontrol.presentation.shared.InputCancelledException;
 
+import java.util.List;
 
 public class PositionMenu {
+
+    private static final String TITLE = "Posições";
+    private static final String HINT = "O que a conta tem em carteira neste momento. Atualiza sozinho a cada compra ou venda.";
+    private static final List<String> HEADERS = List.of("Ativo", "Quantidade", "Preço médio (R$)");
+    private static final List<String> OPTIONS = List.of("Ver a carteira de uma conta", "Voltar");
 
     private final Console console;
     private final PositionService service;
@@ -22,29 +29,28 @@ public class PositionMenu {
 
     public void run() {
         while (true) {
-            console.show("\n=== Posições ===");
-            console.show("1) Listar posições de uma conta");
-            console.show("0) Voltar");
+            int choice = console.menu(TITLE, HINT, OPTIONS);
+            if (choice < 0 || choice == OPTIONS.size() - 1) {
+                return;
+            }
             try {
-                switch (console.readOption("Opção")) {
-                    case 1 -> accountMenu.selectAccount().ifPresent(this::list);
-                    case 0 -> {
-                        return;
-                    }
-                    default -> console.show("Opção inválida.");
+                if (choice == 0) {
+                    accountMenu.selectAccount().ifPresent(this::list);
                 }
             } catch (BusinessException e) {
                 console.show(e.getMessage());
+            } catch (InputCancelledException e) {
+                // back to the menu
             }
         }
     }
 
     private void list(Account account) {
-        console.showPaged("A conta não possui posições.",
-                page -> service.listByAccount(account.id(), page), PositionService.PAGE_SIZE, this::describe);
+        console.showPaged("Carteira da conta " + account.number(), "Esta conta não tem ativos em carteira.",
+                HEADERS, page -> service.listByAccount(account.id(), page), this::cells);
     }
 
-    private String describe(Position p) {
-        return p.ticker() + " | Quantidade " + p.amount() + " | Preço médio " + p.averagePrice();
+    private List<String> cells(Position p) {
+        return List.of(p.ticker(), String.valueOf(p.amount()), p.averagePrice().toPlainString());
     }
 }

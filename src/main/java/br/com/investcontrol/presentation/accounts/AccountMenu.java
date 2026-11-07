@@ -3,14 +3,29 @@ package br.com.investcontrol.presentation.accounts;
 import br.com.investcontrol.application.accounts.AccountService;
 import br.com.investcontrol.presentation.clients.ClientMenu;
 import br.com.investcontrol.presentation.shared.Console;
+import br.com.investcontrol.presentation.shared.InputCancelledException;
 import br.com.investcontrol.domain.clients.Client;
 import br.com.investcontrol.domain.shared.exceptions.BusinessException;
 import br.com.investcontrol.domain.accounts.Account;
 import br.com.investcontrol.domain.accounts.enums.AccountStatus;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 public class AccountMenu {
+
+    private static final String TITLE = "Contas";
+    private static final String HINT = "Contas de investimento. Um cliente pode ter mais de uma conta.";
+    private static final List<String> HEADERS = List.of("Número da conta", "Situação");
+    private static final List<String> OPTIONS = List.of(
+            "Abrir nova conta para um cliente",
+            "Ver as contas de um cliente",
+            "Mudar a situação de uma conta",
+            "Excluir uma conta",
+            "Voltar");
+    private static final List<AccountStatus> STATUSES = List.of(
+            AccountStatus.ACTIVE, AccountStatus.INACTIVE, AccountStatus.CLOSED);
 
     private final Console console;
     private final AccountService service;
@@ -24,41 +39,25 @@ public class AccountMenu {
 
     public void run() {
         while (true) {
-            console.show("\n=== Contas ===");
-            console.show("1) Abrir conta");
-            console.show("2) Listar contas de um cliente");
-            console.show("3) Atualizar conta");
-            console.show("4) Excluir conta");
-            console.show("0) Voltar");
+            int choice = console.menu(TITLE, HINT, OPTIONS);
+            if (choice < 0 || choice == OPTIONS.size() - 1) {
+                return;
+            }
             try {
-                switch (console.readOption("Opção")) {
-                    case 1 -> open();
-                    case 2 -> clientMenu.select().ifPresent(this::list);
-                    case 3 -> update();
-                    case 4 -> delete();
-                    case 0 -> {
-                        return;
+                switch (choice) {
+                    case 0 -> open();
+                    case 1 -> clientMenu.select().ifPresent(this::list);
+                    case 2 -> changeStatus();
+                    case 3 -> delete();
+                    default -> {
                     }
-                    default -> console.show("Opção inválida.");
                 }
             } catch (BusinessException e) {
                 console.show(e.getMessage());
+            } catch (InputCancelledException e) {
+                // back to the menu
             }
         }
-    }
-
-    private void open() {
-        Optional<Client> client = clientMenu.select();
-        if (client.isEmpty()) {
-            return;
-        }
-        service.open(client.get().id(), console.read("Número da conta"));
-        console.show("Conta aberta.");
-    }
-
-    private void list(Client client) {
-        console.showPaged("O cliente não possui contas.",
-                page -> service.listByClient(client.id(), page), AccountService.PAGE_SIZE, this::describe);
     }
 
     /** Picks a client, then one of their accounts; also used by the other menus. */
@@ -67,26 +66,39 @@ public class AccountMenu {
         if (client.isEmpty()) {
             return Optional.empty();
         }
-        return console.choosePaged("O cliente não possui contas.",
-                page -> service.listByClient(client.get().id(), page), AccountService.PAGE_SIZE, this::describe);
+        return console.choosePaged("Escolha a conta", "Este cliente ainda não tem contas.", HEADERS,
+                page -> service.listByClient(client.get().id(), page), this::cells);
     }
 
-    private void update() {
+    private void open() {
+        Optional<Client> client = clientMenu.select();
+        if (client.isEmpty()) {
+            return;
+        }
+        UUID id = service.open(client.get().id());
+        service.findById(id).ifPresent(a -> console.show(
+                "Conta " + a.number() + " aberta com sucesso. O número é gerado automaticamente."));
+    }
+
+    private void list(Client client) {
+        console.showPaged("Contas de " + client.name(), "Este cliente ainda não tem contas.", HEADERS,
+                page -> service.listByClient(client.id(), page), this::cells);
+    }
+
+    private void changeStatus() {
         Optional<Account> chosen = selectAccount();
         if (chosen.isEmpty()) {
             return;
         }
         Account current = chosen.get();
-        String number = console.read("Número [" + current.number() + "]");
-        console.show("Status: 1) Ativa  2) Inativa  3) Encerrada");
-        AccountStatus status = switch (console.readOption("Status [" + label(current.status()) + "]")) {
-            case 1 -> AccountStatus.ACTIVE;
-            case 2 -> AccountStatus.INACTIVE;
-            case 3 -> AccountStatus.CLOSED;
-            default -> current.status();
-        };
-        service.update(current.id(), number.isEmpty() ? current.number().value() : number, status);
-        console.show("Conta atualizada.");
+        int index = console.menu("Situação da conta " + current.number(),
+                "Escolha a nova situação. Atual: " + label(current.status()) + ".",
+                List.of("Ativa", "Inativa", "Encerrada"));
+        if (index < 0) {
+            return;
+        }
+        service.changeStatus(current.id(), STATUSES.get(index));
+        console.show("Situação da conta atualizada.");
     }
 
     private void delete() {
@@ -98,8 +110,8 @@ public class AccountMenu {
         });
     }
 
-    private String describe(Account c) {
-        return "Conta " + c.number() + " | " + label(c.status());
+    private List<String> cells(Account a) {
+        return List.of(a.number().value(), label(a.status()));
     }
 
     private static String label(AccountStatus status) {

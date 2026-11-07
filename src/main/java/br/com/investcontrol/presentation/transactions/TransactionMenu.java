@@ -7,10 +7,27 @@ import br.com.investcontrol.domain.transactions.Transaction;
 import br.com.investcontrol.domain.transactions.enums.TransactionType;
 import br.com.investcontrol.presentation.accounts.AccountMenu;
 import br.com.investcontrol.presentation.shared.Console;
+import br.com.investcontrol.presentation.shared.InputCancelledException;
 
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Optional;
 
 public class TransactionMenu {
+
+    private static final String TITLE = "Movimentações de dinheiro";
+    private static final String HINT = "Entradas e saídas de dinheiro da conta. Compras e vendas de ativos ficam em Compras e vendas.";
+    private static final List<String> HEADERS = List.of("Data", "Tipo", "Valor (R$)", "Origem");
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/uuuu");
+    private static final List<String> OPTIONS = List.of(
+            "Depósito (dinheiro que entra na conta)",
+            "Retirada (dinheiro que sai da conta)",
+            "Corrigir uma movimentação manual",
+            "Excluir uma movimentação manual",
+            "Ver as movimentações de uma conta",
+            "Ver o saldo de uma conta",
+            "Voltar");
+    private static final List<TransactionType> TYPES = List.of(TransactionType.CREDIT, TransactionType.DEBIT);
 
     private final Console console;
     private final TransactionService service;
@@ -24,30 +41,26 @@ public class TransactionMenu {
 
     public void run() {
         while (true) {
-            console.show("\n=== Movimentações ===");
-            console.show("1) Depósito");
-            console.show("2) Retirada");
-            console.show("3) Atualizar movimentação manual");
-            console.show("4) Excluir movimentação manual");
-            console.show("5) Listar movimentações de uma conta");
-            console.show("6) Saldo de uma conta");
-            console.show("0) Voltar");
+            int choice = console.menu(TITLE, HINT, OPTIONS);
+            if (choice < 0 || choice == OPTIONS.size() - 1) {
+                return;
+            }
             try {
-                switch (console.readOption("Opção")) {
-                    case 1 -> register(TransactionType.CREDIT);
-                    case 2 -> register(TransactionType.DEBIT);
-                    case 3 -> update();
-                    case 4 -> delete();
-                    case 5 -> accountMenu.selectAccount().ifPresent(this::list);
-                    case 6 -> accountMenu.selectAccount().ifPresent(a ->
-                            console.show("Saldo: " + service.balance(a.id())));
-                    case 0 -> {
-                        return;
+                switch (choice) {
+                    case 0 -> register(TransactionType.CREDIT);
+                    case 1 -> register(TransactionType.DEBIT);
+                    case 2 -> update();
+                    case 3 -> delete();
+                    case 4 -> accountMenu.selectAccount().ifPresent(this::list);
+                    case 5 -> accountMenu.selectAccount().ifPresent(a ->
+                            console.show("Saldo da conta " + a.number() + ": R$ " + service.balance(a.id())));
+                    default -> {
                     }
-                    default -> console.show("Opção inválida.");
                 }
             } catch (BusinessException e) {
                 console.show(e.getMessage());
+            } catch (InputCancelledException e) {
+                // back to the menu
             }
         }
     }
@@ -57,9 +70,9 @@ public class TransactionMenu {
         if (account.isEmpty()) {
             return;
         }
-        String amount = console.read("Valor");
+        String amount = console.read("Valor em reais (ex.: 1500,00)");
         service.register(account.get().id(), type, amount);
-        console.show("Movimentação registrada.");
+        console.show(type == TransactionType.CREDIT ? "Depósito registrado." : "Retirada registrada.");
     }
 
     private void update() {
@@ -67,20 +80,20 @@ public class TransactionMenu {
         if (chosen.isEmpty()) {
             return;
         }
-        console.show("Tipo: 1) Depósito  2) Retirada");
-        TransactionType type = switch (console.readOption("Tipo")) {
-            case 1 -> TransactionType.CREDIT;
-            case 2 -> TransactionType.DEBIT;
-            default -> throw new BusinessException("Tipo de movimentação inválido.");
-        };
-        String amount = console.read("Valor");
-        service.update(chosen.get().id(), type, amount);
-        console.show("Movimentação atualizada.");
+        int index = console.menu("Novo tipo da movimentação",
+                "Só movimentações feitas à mão podem ser corrigidas.",
+                List.of("Depósito", "Retirada"));
+        if (index < 0) {
+            return;
+        }
+        String amount = console.read("Novo valor em reais (ex.: 1500,00)");
+        service.update(chosen.get().id(), TYPES.get(index), amount);
+        console.show("Movimentação corrigida.");
     }
 
     private void delete() {
         selectTransaction().ifPresent(transaction -> {
-            if (console.confirm("Excluir a movimentação " + describe(transaction) + "?")) {
+            if (console.confirm("Excluir esta movimentação de R$ " + transaction.value() + "?")) {
                 service.delete(transaction.id());
                 console.show("Movimentação excluída.");
             }
@@ -92,22 +105,22 @@ public class TransactionMenu {
         if (account.isEmpty()) {
             return Optional.empty();
         }
-        return console.choosePaged("A conta não possui movimentações.",
-                page -> service.listByAccount(account.get().id(), page), TransactionService.PAGE_SIZE,
-                this::describe);
+        return console.choosePaged("Escolha a movimentação",
+                "Esta conta ainda não tem movimentações.", HEADERS,
+                page -> service.listByAccount(account.get().id(), page), this::cells);
     }
 
     private void list(Account account) {
-        console.showPaged("A conta não possui movimentações.",
-                page -> service.listByAccount(account.id(), page), TransactionService.PAGE_SIZE, this::describe);
+        console.showPaged("Movimentações da conta " + account.number(),
+                "Esta conta ainda não tem movimentações.", HEADERS,
+                page -> service.listByAccount(account.id(), page), this::cells);
     }
 
-    private String describe(Transaction t) {
-        String origin = t.operationId().isPresent() ? " | vinculada a operação" : "";
-        return t.date().toLocalDate() + " | " + label(t.type()) + " | " + t.value() + origin;
-    }
-
-    private static String label(TransactionType type) {
-        return type == TransactionType.CREDIT ? "Crédito" : "Débito";
+    private List<String> cells(Transaction t) {
+        return List.of(
+                t.date().toLocalDate().format(DATE_FORMAT),
+                t.type() == TransactionType.CREDIT ? "Depósito/crédito" : "Retirada/débito",
+                t.value().toPlainString(),
+                t.operationId().isPresent() ? "Compra ou venda" : "Feita à mão");
     }
 }

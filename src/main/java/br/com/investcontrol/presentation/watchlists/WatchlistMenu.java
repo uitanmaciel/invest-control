@@ -2,15 +2,32 @@ package br.com.investcontrol.presentation.watchlists;
 
 import br.com.investcontrol.application.watchlists.WatchlistService;
 import br.com.investcontrol.domain.accounts.Account;
+import br.com.investcontrol.domain.assets.Asset;
 import br.com.investcontrol.domain.shared.exceptions.BusinessException;
 import br.com.investcontrol.domain.watchlists.Watchlist;
 import br.com.investcontrol.presentation.accounts.AccountMenu;
 import br.com.investcontrol.presentation.assets.AssetMenu;
 import br.com.investcontrol.presentation.shared.Console;
+import br.com.investcontrol.presentation.shared.InputCancelledException;
 
+import java.util.List;
 import java.util.Optional;
 
 public class WatchlistMenu {
+
+    private static final String TITLE = "Listas de desejo";
+    private static final String HINT = "Listas de ativos que você quer acompanhar, como Favoritos ou Dividendos.";
+    private static final List<String> LIST_HEADERS = List.of("Nome da lista");
+    private static final List<String> ASSET_HEADERS = List.of("Código", "Empresa", "Tipo");
+    private static final List<String> OPTIONS = List.of(
+            "Criar uma nova lista",
+            "Ver as listas de uma conta",
+            "Adicionar um ativo a uma lista",
+            "Remover um ativo de uma lista",
+            "Ver os ativos de uma lista",
+            "Renomear uma lista",
+            "Excluir uma lista",
+            "Voltar");
 
     private final Console console;
     private final WatchlistService service;
@@ -26,31 +43,26 @@ public class WatchlistMenu {
 
     public void run() {
         while (true) {
-            console.show("\n=== Listas de desejo ===");
-            console.show("1) Criar lista");
-            console.show("2) Listar listas de uma conta");
-            console.show("3) Adicionar ativo a uma lista");
-            console.show("4) Remover ativo de uma lista");
-            console.show("5) Ver ativos de uma lista");
-            console.show("6) Renomear lista");
-            console.show("7) Excluir lista");
-            console.show("0) Voltar");
+            int choice = console.menu(TITLE, HINT, OPTIONS);
+            if (choice < 0 || choice == OPTIONS.size() - 1) {
+                return;
+            }
             try {
-                switch (console.readOption("Opção")) {
-                    case 1 -> create();
-                    case 2 -> accountMenu.selectAccount().ifPresent(this::list);
-                    case 3 -> addAsset();
-                    case 4 -> removeAsset();
-                    case 5 -> showAssets();
-                    case 6 -> rename();
-                    case 7 -> delete();
-                    case 0 -> {
-                        return;
+                switch (choice) {
+                    case 0 -> create();
+                    case 1 -> accountMenu.selectAccount().ifPresent(this::list);
+                    case 2 -> addAsset();
+                    case 3 -> removeAsset();
+                    case 4 -> showAssets();
+                    case 5 -> rename();
+                    case 6 -> delete();
+                    default -> {
                     }
-                    default -> console.show("Opção inválida.");
                 }
             } catch (BusinessException e) {
                 console.show(e.getMessage());
+            } catch (InputCancelledException e) {
+                // back to the menu
             }
         }
     }
@@ -60,48 +72,45 @@ public class WatchlistMenu {
         if (account.isEmpty()) {
             return;
         }
-        service.create(account.get().id(), console.read("Nome da lista"));
+        service.create(account.get().id(), console.read("Nome da lista, até 20 letras (ex.: Favoritos)"));
         console.show("Lista criada.");
     }
 
     private void list(Account account) {
-        console.showPaged("A conta não possui listas.",
-                page -> service.listByAccount(account.id(), page), WatchlistService.PAGE_SIZE,
-                w -> w.name().value());
+        console.showPaged("Listas da conta " + account.number(), "Esta conta ainda não tem listas.", LIST_HEADERS,
+                page -> service.listByAccount(account.id(), page), w -> List.of(w.name().value()));
     }
 
     private void addAsset() {
         selectWatchlist().ifPresent(watchlist -> assetMenu.select().ifPresent(asset -> {
             service.addAsset(watchlist.id(), asset.id());
-            console.show("Ativo adicionado à lista.");
+            console.show("Ativo adicionado à lista " + watchlist.name() + ".");
         }));
     }
 
     private void removeAsset() {
         selectWatchlist().ifPresent(watchlist -> assetMenu.select().ifPresent(asset -> {
             service.removeAsset(watchlist.id(), asset.id());
-            console.show("Ativo removido da lista.");
+            console.show("Ativo removido da lista " + watchlist.name() + ".");
         }));
     }
 
     private void showAssets() {
-        selectWatchlist().ifPresent(watchlist -> {
-            console.showPaged("A lista não possui ativos.",
-                    page -> service.listAssets(watchlist.id(), page), WatchlistService.PAGE_SIZE,
-                    a -> a.ticker() + " | " + a.companyName());
-        });
+        selectWatchlist().ifPresent(watchlist -> console.showPaged("Ativos da lista " + watchlist.name(),
+                "Esta lista ainda não tem ativos.", ASSET_HEADERS,
+                page -> service.listAssets(watchlist.id(), page), this::assetCells));
     }
 
     private void rename() {
         selectWatchlist().ifPresent(watchlist -> {
-            service.rename(watchlist.id(), console.read("Novo nome [" + watchlist.name() + "]"));
+            service.rename(watchlist.id(), console.read("Novo nome da lista (atual: " + watchlist.name() + ")"));
             console.show("Lista renomeada.");
         });
     }
 
     private void delete() {
         selectWatchlist().ifPresent(watchlist -> {
-            if (console.confirm("Excluir a lista " + watchlist.name() + "?")) {
+            if (console.confirm("Excluir a lista " + watchlist.name() + " e todos os seus ativos?")) {
                 service.delete(watchlist.id());
                 console.show("Lista excluída.");
             }
@@ -113,8 +122,11 @@ public class WatchlistMenu {
         if (account.isEmpty()) {
             return Optional.empty();
         }
-        return console.choosePaged("A conta não possui listas.",
-                page -> service.listByAccount(account.get().id(), page), WatchlistService.PAGE_SIZE,
-                w -> w.name().value());
+        return console.choosePaged("Escolha a lista", "Esta conta ainda não tem listas.", LIST_HEADERS,
+                page -> service.listByAccount(account.get().id(), page), w -> List.of(w.name().value()));
+    }
+
+    private List<String> assetCells(Asset a) {
+        return List.of(a.ticker().value(), a.companyName().value(), a.type().value());
     }
 }

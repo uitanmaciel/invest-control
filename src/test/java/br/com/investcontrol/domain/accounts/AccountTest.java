@@ -12,25 +12,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class AccountTest {
 
     @Test
-    void newAccountIsActive() {
-        Account account = Account.open(UUID.randomUUID(), AccountNumber.of("0001"));
-
-        assertEquals(AccountStatus.ACTIVE, account.status());
-    }
-
-    @Test
     void accountNumberIsRequiredAndLimited() {
         assertThrows(BusinessException.class, () -> AccountNumber.of(" "));
         assertThrows(BusinessException.class, () -> AccountNumber.of("1".repeat(31)));
     }
 
     @Test
-    void updateChangesNumberAndStatus() {
-        Account account = Account.open(UUID.randomUUID(), AccountNumber.of("0001"));
+    void changeStatusKeepsNumber() {
+        Account account = Account.restore(UUID.randomUUID(), UUID.randomUUID(),
+                AccountNumber.of("000001"), AccountStatus.ACTIVE);
 
-        account.update(AccountNumber.of("0002"), AccountStatus.CLOSED);
+        account.changeStatus(AccountStatus.CLOSED);
 
-        assertEquals("0002", account.number().value());
+        assertEquals("000001", account.number().value());
         assertEquals(AccountStatus.CLOSED, account.status());
     }
 }

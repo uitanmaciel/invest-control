@@ -2,9 +2,14 @@ package br.com.investcontrol.presentation;
 
 import br.com.investcontrol.application.clients.ClientService;
 import br.com.investcontrol.application.accounts.AccountService;
+import br.com.investcontrol.application.assets.AssetService;
+import br.com.investcontrol.application.operations.OperationService;
+import br.com.investcontrol.application.transactions.TransactionService;
+import br.com.investcontrol.application.positions.PositionService;
+import br.com.investcontrol.application.realizedresults.RealizedResultService;
+import br.com.investcontrol.application.watchlists.WatchlistService;
 import br.com.investcontrol.presentation.clients.ClientMenu;
 import br.com.investcontrol.presentation.shared.Console;
-import br.com.investcontrol.presentation.shared.InputClosedException;
 import br.com.investcontrol.presentation.accounts.AccountMenu;
 import br.com.investcontrol.presentation.assets.AssetMenu;
 import br.com.investcontrol.presentation.operations.OperationMenu;
@@ -12,12 +17,6 @@ import br.com.investcontrol.presentation.transactions.TransactionMenu;
 import br.com.investcontrol.presentation.positions.PositionMenu;
 import br.com.investcontrol.presentation.realizedresults.RealizedResultMenu;
 import br.com.investcontrol.presentation.watchlists.WatchlistMenu;
-import br.com.investcontrol.application.assets.AssetService;
-import br.com.investcontrol.application.operations.OperationService;
-import br.com.investcontrol.application.transactions.TransactionService;
-import br.com.investcontrol.application.positions.PositionService;
-import br.com.investcontrol.application.realizedresults.RealizedResultService;
-import br.com.investcontrol.application.watchlists.WatchlistService;
 import br.com.investcontrol.infrastructure.clients.repositories.JdbcClientRepository;
 import br.com.investcontrol.infrastructure.clients.services.HmacCpfProtector;
 import br.com.investcontrol.infrastructure.shared.database.ConnectionFactory;
@@ -31,18 +30,33 @@ import br.com.investcontrol.infrastructure.positions.repositories.JdbcPositionRe
 import br.com.investcontrol.infrastructure.realizedresults.repositories.JdbcRealizedResultRepository;
 import br.com.investcontrol.infrastructure.watchlists.repositories.JdbcWatchlistRepository;
 
+import com.googlecode.lanterna.screen.Screen;
+import com.googlecode.lanterna.screen.TerminalScreen;
+import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
+
+import java.io.IOException;
+import java.util.List;
+
 public class Main {
 
-    public static void main(String[] args) {
+    private static final List<String> OPTIONS = List.of(
+            "Clientes", "Contas", "Ativos", "Compras e vendas", "Movimentações de dinheiro",
+            "Posições (o que você tem)", "Resultados (lucros e prejuízos)", "Listas de desejo", "Sair do sistema");
+
+    public static void main(String[] args) throws IOException {
+        Screen screen = new TerminalScreen(new DefaultTerminalFactory().createTerminal());
+        screen.startScreen();
         try {
-            run();
-        } catch (InputClosedException e) {
-            System.out.println("\nEntrada encerrada.");
+            run(screen);
+        } finally {
+            screen.stopScreen();
         }
     }
 
-    private static void run() {
+    /** Wires the layers and runs the main menu until the user leaves. Takes the screen so tests can pass a virtual one. */
+    public static void run(Screen screen) {
         DatabaseErrorTranslator.configureLog();
+        var console = new Console(screen);
 
         Configuration configuration;
         try {
@@ -53,19 +67,20 @@ public class Main {
             configuration.password();
             configuration.cpfHmacKey();
         } catch (IllegalStateException e) {
-            System.out.println("Configuração incompleta. Informe POSTGRES_DB, POSTGRES_USER, "
+            console.show("Configuração incompleta. Informe POSTGRES_DB, POSTGRES_USER, "
                     + "POSTGRES_PASSWORD e CPF_HMAC_KEY no arquivo .env ou nas variáveis de ambiente.");
+            console.menu("Configuração", "Não foi possível iniciar o sistema.", List.of("Sair"));
             return;
         }
 
         var factory = new ConnectionFactory(configuration);
         var clientRepository = new JdbcClientRepository(factory);
         var accountRepository = new JdbcAccountRepository(factory);
-        var console = new Console();
+        var assetMenu = new AssetMenu(console, new AssetService(new JdbcAssetRepository(factory)));
         var clientMenu = new ClientMenu(console,
                 new ClientService(clientRepository, new HmacCpfProtector(configuration.cpfHmacKey())));
-        var accountMenu = new AccountMenu(console, new AccountService(accountRepository, clientRepository), clientMenu);
-        var assetMenu = new AssetMenu(console, new AssetService(new JdbcAssetRepository(factory)));
+        var accountMenu = new AccountMenu(console,
+                new AccountService(accountRepository), clientMenu);
         var operationMenu = new OperationMenu(console,
                 new OperationService(new JdbcOperationRepository(factory)), accountMenu, assetMenu);
         var transactionMenu = new TransactionMenu(console,
@@ -78,29 +93,18 @@ public class Main {
                 new WatchlistService(new JdbcWatchlistRepository(factory)), accountMenu, assetMenu);
 
         while (true) {
-            console.show("\n=== InvestControl ===");
-            console.show("1) Clientes");
-            console.show("2) Contas");
-            console.show("3) Ativos");
-            console.show("4) Operações");
-            console.show("5) Movimentações");
-            console.show("6) Posições");
-            console.show("7) Resultados realizados");
-            console.show("8) Listas de desejo");
-            console.show("0) Sair");
-            switch (console.readOption("Opção")) {
-                case 1 -> clientMenu.run();
-                case 2 -> accountMenu.run();
-                case 3 -> assetMenu.run();
-                case 4 -> operationMenu.run();
-                case 5 -> transactionMenu.run();
-                case 6 -> positionMenu.run();
-                case 7 -> realizedResultMenu.run();
-                case 8 -> watchlistMenu.run();
-                case 0 -> {
+            switch (console.menu("Menu principal", "Escolha uma área do sistema:", OPTIONS)) {
+                case 0 -> clientMenu.run();
+                case 1 -> accountMenu.run();
+                case 2 -> assetMenu.run();
+                case 3 -> operationMenu.run();
+                case 4 -> transactionMenu.run();
+                case 5 -> positionMenu.run();
+                case 6 -> realizedResultMenu.run();
+                case 7 -> watchlistMenu.run();
+                default -> {
                     return;
                 }
-                default -> console.show("Opção inválida.");
             }
         }
     }

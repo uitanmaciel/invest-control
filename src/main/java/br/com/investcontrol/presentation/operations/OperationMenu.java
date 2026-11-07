@@ -9,10 +9,22 @@ import br.com.investcontrol.domain.shared.exceptions.BusinessException;
 import br.com.investcontrol.presentation.accounts.AccountMenu;
 import br.com.investcontrol.presentation.assets.AssetMenu;
 import br.com.investcontrol.presentation.shared.Console;
+import br.com.investcontrol.presentation.shared.InputCancelledException;
 
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Optional;
 
 public class OperationMenu {
+
+    private static final String TITLE = "Compras e vendas";
+    private static final String HINT = "Compras e vendas de ativos. O saldo e a posição são atualizados sozinhos.";
+    private static final List<String> HEADERS = List.of("Data", "Tipo", "Quantidade", "Ativo", "Preço por papel");
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/uuuu");
+    private static final List<String> OPTIONS = List.of(
+            "Registrar uma compra ou venda",
+            "Ver as compras e vendas de uma conta",
+            "Voltar");
 
     private final Console console;
     private final OperationService service;
@@ -28,21 +40,21 @@ public class OperationMenu {
 
     public void run() {
         while (true) {
-            console.show("\n=== Operações ===");
-            console.show("1) Registrar compra ou venda");
-            console.show("2) Listar operações de uma conta");
-            console.show("0) Voltar");
+            int choice = console.menu(TITLE, HINT, OPTIONS);
+            if (choice < 0 || choice == OPTIONS.size() - 1) {
+                return;
+            }
             try {
-                switch (console.readOption("Opção")) {
-                    case 1 -> register();
-                    case 2 -> accountMenu.selectAccount().ifPresent(this::list);
-                    case 0 -> {
-                        return;
+                switch (choice) {
+                    case 0 -> register();
+                    case 1 -> accountMenu.selectAccount().ifPresent(this::list);
+                    default -> {
                     }
-                    default -> console.show("Opção inválida.");
                 }
             } catch (BusinessException e) {
                 console.show(e.getMessage());
+            } catch (InputCancelledException e) {
+                // back to the menu
             }
         }
     }
@@ -56,27 +68,30 @@ public class OperationMenu {
         if (asset.isEmpty()) {
             return;
         }
-        console.show("Tipo: 1) Compra  2) Venda");
-        OperationType type = switch (console.readOption("Tipo")) {
-            case 1 -> OperationType.BUY;
-            case 2 -> OperationType.SELL;
-            default -> throw new BusinessException("Tipo de operação inválido.");
-        };
-        String quantity = console.read("Quantidade");
-        String unitPrice = console.read("Preço unitário");
-        String date = console.read("Data (dd/mm/aaaa)");
+        int index = console.menu("Tipo da operação", "O que aconteceu na conta?",
+                List.of("Compra", "Venda"));
+        if (index < 0) {
+            return;
+        }
+        OperationType type = index == 0 ? OperationType.BUY : OperationType.SELL;
+        String quantity = console.read("Quantidade de papéis (ex.: 100)");
+        String unitPrice = console.read("Preço por papel em reais (ex.: 35,50)");
+        String date = console.read("Data da operação (dd/mm/aaaa)");
         service.register(account.get().id(), asset.get().id(), type, quantity, unitPrice, date);
-        console.show("Operação registrada. Movimentação e posição atualizadas.");
+        console.show("Operação registrada. Saldo e posição foram atualizados.");
     }
 
     private void list(Account account) {
-        console.showPaged("A conta não possui operações.",
-                page -> service.listByAccount(account.id(), page), OperationService.PAGE_SIZE, this::describe);
+        console.showPaged("Compras e vendas de " + account.number(), "Esta conta ainda não tem compras ou vendas.",
+                HEADERS, page -> service.listByAccount(account.id(), page), this::cells);
     }
 
-    private String describe(Operation o) {
-        String side = o.type() == OperationType.BUY ? "Compra" : "Venda";
-        return o.date() + " | " + side + " | " + o.quantity() + " x " + assetMenu.label(o.assetId())
-                + " @ " + o.unitPrice();
+    private List<String> cells(Operation o) {
+        return List.of(
+                o.date().format(DATE_FORMAT),
+                o.type() == OperationType.BUY ? "Compra" : "Venda",
+                String.valueOf(o.quantity()),
+                assetMenu.label(o.assetId()),
+                o.unitPrice().toPlainString());
     }
 }

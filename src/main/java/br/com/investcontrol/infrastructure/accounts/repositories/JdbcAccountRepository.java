@@ -28,15 +28,10 @@ public class JdbcAccountRepository implements AccountRepository {
 
     @Override
     public UUID add(Account account) {
-        // null opening date: the procedure uses the current time
         try (Connection c = factory.open();
-             PreparedStatement ps = c.prepareStatement(
-                     "CALL sp_account_create(?, ?, ?, ?::timestamptz, ?::uuid)")) {
+             PreparedStatement ps = c.prepareStatement("CALL sp_account_create(?, ?::uuid)")) {
             ps.setObject(1, account.clientId());
-            ps.setString(2, account.number().value());
-            ps.setString(3, toDatabaseCode(account.status()));
-            ps.setNull(4, Types.NULL);
-            ps.setNull(5, Types.NULL);
+            ps.setNull(2, Types.NULL);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getObject(1, UUID.class);
