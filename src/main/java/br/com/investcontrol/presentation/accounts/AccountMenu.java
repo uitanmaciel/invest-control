@@ -8,7 +8,6 @@ import br.com.investcontrol.domain.shared.exceptions.BusinessException;
 import br.com.investcontrol.domain.accounts.Account;
 import br.com.investcontrol.domain.accounts.enums.AccountStatus;
 
-import java.util.List;
 import java.util.Optional;
 
 public class AccountMenu {
@@ -58,24 +57,18 @@ public class AccountMenu {
     }
 
     private void list(Client client) {
-        List<Account> accounts = service.listByClient(client.id(), 1);
-        if (accounts.isEmpty()) {
-            console.show("O cliente não possui contas.");
-        }
-        accounts.forEach(c -> console.show(describe(c)));
+        console.showPaged("O cliente não possui contas.",
+                page -> service.listByClient(client.id(), page), AccountService.PAGE_SIZE, this::describe);
     }
 
-    private Optional<Account> selectAccount() {
+    /** Picks a client, then one of their accounts; also used by the other menus. */
+    public Optional<Account> selectAccount() {
         Optional<Client> client = clientMenu.select();
         if (client.isEmpty()) {
             return Optional.empty();
         }
-        List<Account> accounts = service.listByClient(client.get().id(), 1);
-        if (accounts.isEmpty()) {
-            console.show("O cliente não possui contas.");
-            return Optional.empty();
-        }
-        return console.choose(accounts, this::describe);
+        return console.choosePaged("O cliente não possui contas.",
+                page -> service.listByClient(client.get().id(), page), AccountService.PAGE_SIZE, this::describe);
     }
 
     private void update() {
