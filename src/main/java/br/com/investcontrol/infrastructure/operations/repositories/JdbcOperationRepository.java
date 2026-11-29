@@ -1,6 +1,7 @@
 package br.com.investcontrol.infrastructure.operations.repositories;
 
 import br.com.investcontrol.domain.operations.Operation;
+import br.com.investcontrol.domain.operations.OperationDetail;
 import br.com.investcontrol.domain.operations.enums.OperationType;
 import br.com.investcontrol.domain.operations.repositories.OperationRepository;
 import br.com.investcontrol.domain.shared.valueobjects.Pagination;
@@ -48,14 +49,14 @@ public class JdbcOperationRepository implements OperationRepository {
     }
 
     @Override
-    public List<Operation> listByAccount(UUID accountId, Pagination pagination) {
+    public List<OperationDetail> listByAccount(UUID accountId, Pagination pagination) {
         try (Connection c = factory.open();
              PreparedStatement ps = c.prepareStatement("SELECT * FROM fn_operation_list_by_account(?, ?, ?)")) {
             ps.setObject(1, accountId);
             ps.setInt(2, pagination.page());
             ps.setInt(3, pagination.size());
             try (ResultSet rs = ps.executeQuery()) {
-                List<Operation> operations = new ArrayList<>();
+                List<OperationDetail> operations = new ArrayList<>();
                 while (rs.next()) {
                     operations.add(map(rs));
                 }
@@ -66,15 +67,14 @@ public class JdbcOperationRepository implements OperationRepository {
         }
     }
 
-    private static Operation map(ResultSet rs) throws SQLException {
-        return Operation.restore(
-                rs.getObject("operation_id", UUID.class),
-                rs.getObject("account_id", UUID.class),
-                rs.getObject("asset_id", UUID.class),
+    private static OperationDetail map(ResultSet rs) throws SQLException {
+        return new OperationDetail(
+                rs.getObject("operation_date", LocalDate.class),
                 fromDatabaseCode(rs.getString("type")),
+                rs.getString("ticker"),
                 rs.getInt("amount"),
                 rs.getBigDecimal("price"),
-                rs.getObject("operation_date", LocalDate.class));
+                rs.getBigDecimal("total_value"));
     }
 
     private static String toDatabaseCode(OperationType type) {

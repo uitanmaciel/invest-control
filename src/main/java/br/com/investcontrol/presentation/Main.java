@@ -82,9 +82,10 @@ public class Main {
         var accountMenu = new AccountMenu(console,
                 new AccountService(accountRepository), clientMenu);
         var operationMenu = new OperationMenu(console,
-                new OperationService(new JdbcOperationRepository(factory)), accountMenu, assetMenu);
+                new OperationService(new JdbcOperationRepository(factory), accountRepository),
+                accountMenu, assetMenu);
         var transactionMenu = new TransactionMenu(console,
-                new TransactionService(new JdbcTransactionRepository(factory)), accountMenu);
+                new TransactionService(new JdbcTransactionRepository(factory), accountRepository), accountMenu);
         var positionMenu = new PositionMenu(console,
                 new PositionService(new JdbcPositionRepository(factory)), accountMenu);
         var realizedResultMenu = new RealizedResultMenu(console,

@@ -3,6 +3,7 @@ package br.com.investcontrol.infrastructure.watchlists.repositories;
 import br.com.investcontrol.domain.assets.Asset;
 import br.com.investcontrol.domain.shared.valueobjects.Pagination;
 import br.com.investcontrol.domain.watchlists.Watchlist;
+import br.com.investcontrol.domain.watchlists.WatchlistSummary;
 import br.com.investcontrol.domain.watchlists.repositories.WatchlistRepository;
 import br.com.investcontrol.domain.watchlists.valueobjects.WatchlistName;
 import br.com.investcontrol.infrastructure.assets.repositories.JdbcAssetRepository;
@@ -80,16 +81,19 @@ public class JdbcWatchlistRepository implements WatchlistRepository {
     }
 
     @Override
-    public List<Watchlist> listByAccount(UUID accountId, Pagination pagination) {
+    public List<WatchlistSummary> listByAccount(UUID accountId, Pagination pagination) {
         try (Connection c = factory.open();
              PreparedStatement ps = c.prepareStatement("SELECT * FROM fn_watchlist_list_by_account(?, ?, ?)")) {
             ps.setObject(1, accountId);
             ps.setInt(2, pagination.page());
             ps.setInt(3, pagination.size());
             try (ResultSet rs = ps.executeQuery()) {
-                List<Watchlist> watchlists = new ArrayList<>();
+                List<WatchlistSummary> watchlists = new ArrayList<>();
                 while (rs.next()) {
-                    watchlists.add(map(rs));
+                    watchlists.add(new WatchlistSummary(
+                            rs.getObject("watchlist_id", UUID.class),
+                            rs.getString("watchlist_name"),
+                            rs.getInt("assets_count")));
                 }
                 return watchlists;
             }
@@ -117,6 +121,21 @@ public class JdbcWatchlistRepository implements WatchlistRepository {
             ps.setObject(1, watchlistId);
             ps.setObject(2, assetId);
             ps.execute();
+        } catch (SQLException e) {
+            throw DatabaseErrorTranslator.translate(e);
+        }
+    }
+
+    @Override
+    public boolean containsAsset(UUID watchlistId, UUID assetId) {
+        try (Connection c = factory.open();
+             PreparedStatement ps = c.prepareStatement("SELECT fn_watchlist_item_exists(?, ?)")) {
+            ps.setObject(1, watchlistId);
+            ps.setObject(2, assetId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getBoolean(1);
+            }
         } catch (SQLException e) {
             throw DatabaseErrorTranslator.translate(e);
         }

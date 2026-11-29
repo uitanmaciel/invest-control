@@ -1,7 +1,9 @@
 package br.com.investcontrol.application.transactions;
 
+import br.com.investcontrol.domain.accounts.repositories.AccountRepository;
 import br.com.investcontrol.domain.shared.exceptions.BusinessException;
 import br.com.investcontrol.domain.shared.valueobjects.Pagination;
+import br.com.investcontrol.domain.transactions.NegativeBalance;
 import br.com.investcontrol.domain.transactions.Transaction;
 import br.com.investcontrol.domain.transactions.enums.TransactionType;
 import br.com.investcontrol.domain.transactions.repositories.TransactionRepository;
@@ -16,13 +18,19 @@ public class TransactionService {
     public static final int PAGE_SIZE = 10;
 
     private final TransactionRepository repository;
+    private final AccountRepository accounts;
 
-    public TransactionService(TransactionRepository repository) {
+    public TransactionService(TransactionRepository repository, AccountRepository accounts) {
         this.repository = repository;
+        this.accounts = accounts;
     }
 
     public UUID register(UUID accountId, TransactionType type, String amount) {
-        return repository.add(Transaction.manual(accountId, type, amount));
+        Transaction transaction = Transaction.manual(accountId, type, amount);
+        if (accounts.findById(accountId).isEmpty()) {
+            throw new BusinessException("Conta não encontrada.");
+        }
+        return repository.add(transaction);
     }
 
     public void update(UUID id, TransactionType type, String amount) {
@@ -42,6 +50,10 @@ public class TransactionService {
 
     public BigDecimal balance(UUID accountId) {
         return repository.balance(accountId);
+    }
+
+    public List<NegativeBalance> listNegativeBalances(int page) {
+        return repository.listNegativeBalances(Pagination.of(page, PAGE_SIZE));
     }
 
     private Transaction find(UUID id) {

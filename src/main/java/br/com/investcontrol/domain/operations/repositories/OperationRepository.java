@@ -1,6 +1,7 @@
 package br.com.investcontrol.domain.operations.repositories;
 
 import br.com.investcontrol.domain.operations.Operation;
+import br.com.investcontrol.domain.operations.OperationDetail;
 import br.com.investcontrol.domain.shared.valueobjects.Pagination;
 
 import java.util.List;
@@ -10,5 +11,5 @@ public interface OperationRepository {
 
     /** Executes the trade (operation, transaction and position) and returns the operation id. */
     UUID register(Operation operation);
-    List<Operation> listByAccount(UUID accountId, Pagination pagination);
+    List<OperationDetail> listByAccount(UUID accountId, Pagination pagination);
 }

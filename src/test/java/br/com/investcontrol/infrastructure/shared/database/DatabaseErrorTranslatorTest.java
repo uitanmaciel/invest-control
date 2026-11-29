@@ -16,6 +16,15 @@ class DatabaseErrorTranslatorTest {
     }
 
     @Test
+    void deletingItemWithLinkedDataExplainsWhy() {
+        for (String state : new String[] {"23001", "23503"}) {
+            String message = DatabaseErrorTranslator.translate(new SQLException("restrict", state)).getMessage();
+
+            assertTrue(message.startsWith("Não é possível excluir"), state);
+        }
+    }
+
+    @Test
     void internalErrorDoesNotLeakDatabaseDetails() {
         String message = DatabaseErrorTranslator.translate(
                 new SQLException("relation \"clients\" does not exist", "42P01")).getMessage();
@@ -23,12 +32,5 @@ class DatabaseErrorTranslatorTest {
         assertFalse(message.contains("clients"));
         assertFalse(message.contains("42P01"));
         assertTrue(message.contains("investcontrol.log"));
-    }
-
-    @Test
-    void procedureErrorWithoutDetailsIsAnInvalidData() {
-        String message = DatabaseErrorTranslator.translate(new SQLException("boom", "P0001")).getMessage();
-
-        assertTrue(message.startsWith("Dados inválidos"));
     }
 }

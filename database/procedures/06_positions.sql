@@ -24,23 +24,11 @@ DECLARE
     v_cost DECIMAL(18,6);
     v_profit DECIMAL(18,6);
 BEGIN
-    IF p_account_id IS NULL THEN
-        RAISE EXCEPTION 'Account ID cannot be null';
-    END IF;
-
-    IF p_asset_id IS NULL THEN
-        RAISE EXCEPTION 'Asset ID cannot be null';
-    END IF;
-
     -- Serialize position changes for this account.
     PERFORM 1
     FROM accounts
     WHERE account_id = p_account_id
     FOR UPDATE;
-
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Account not found';
-    END IF;
 
     DELETE FROM realized_results r
     USING operations o

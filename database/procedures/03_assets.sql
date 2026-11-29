@@ -7,13 +7,11 @@ CREATE OR REPLACE PROCEDURE sp_asset_create(
     IN p_type VARCHAR(20),
     INOUT p_asset_id UUID DEFAULT NULL
 )
-LANGUAGE plpgsql
+LANGUAGE sql
 AS $$
-BEGIN
     INSERT INTO assets (ticker, company_name, type)
-    VALUES (UPPER(TRIM(p_ticker)), TRIM(p_company_name), UPPER(TRIM(p_type)))
-        RETURNING asset_id INTO p_asset_id;
-END;
+    VALUES (p_ticker, p_company_name, p_type)
+    RETURNING asset_id;
 $$;
 
 -- ====================================================================
@@ -25,22 +23,15 @@ CREATE OR REPLACE PROCEDURE sp_asset_update(
     IN p_company_name VARCHAR(100),
     IN p_type VARCHAR(20)
 )
-LANGUAGE plpgsql
+LANGUAGE sql
 AS $$
-BEGIN
     UPDATE assets
     SET
-        ticker = UPPER(TRIM(p_ticker)),
-        company_name = TRIM(p_company_name),
-        type = UPPER(TRIM(p_type)),
+        ticker = p_ticker,
+        company_name = p_company_name,
+        type = p_type,
         updated_at = CURRENT_TIMESTAMP
     WHERE asset_id = p_asset_id;
-
-    IF NOT FOUND THEN
-            RAISE EXCEPTION
-                'Asset not found: %', p_asset_id;
-    END IF;
-END;
 $$;
 
 -- ====================================================================
@@ -49,15 +40,8 @@ $$;
 CREATE OR REPLACE PROCEDURE sp_asset_delete(
     IN p_asset_id UUID
 )
-LANGUAGE plpgsql
+LANGUAGE sql
 AS $$
-BEGIN
     DELETE FROM assets
     WHERE asset_id = p_asset_id;
-
-    IF NOT FOUND THEN
-            RAISE EXCEPTION
-                'Asset not found: %', p_asset_id;
-    END IF;
-END;
 $$;

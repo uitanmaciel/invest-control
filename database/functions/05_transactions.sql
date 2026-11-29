@@ -22,165 +22,56 @@ CREATE OR REPLACE FUNCTION fn_transaction_list_by_account(
     p_page_size INTEGER DEFAULT 10
 )
 RETURNS SETOF transactions
-LANGUAGE plpgsql
+LANGUAGE sql
 STABLE
 AS $$
-BEGIN
-    IF p_account_id IS NULL THEN
-        RAISE EXCEPTION 'Account ID cannot be null';
-    END IF;
-
-    IF p_page IS NULL OR p_page < 1 THEN
-        RAISE EXCEPTION 'Invalid page';
-    END IF;
-
-    IF p_page_size IS NULL
-       OR p_page_size NOT BETWEEN 1 AND 100 THEN
-        RAISE EXCEPTION 'Invalid page size';
-    END IF;
-
-    RETURN QUERY
-    SELECT t.*
-    FROM transactions t
-    WHERE t.account_id = p_account_id
-    ORDER BY t.transaction_date DESC,
-             t.transaction_id DESC
-        LIMIT p_page_size
-    OFFSET ((p_page::BIGINT - 1) * p_page_size);
-END;
-$$;
-
--- ==========================================================
--- LIST TRANSACTIONS BY ACCOUNT AND PERIOD
--- ==========================================================
-CREATE OR REPLACE FUNCTION fn_transaction_list_by_account_period(
-    p_account_id UUID,
-    p_start_date DATE,
-    p_end_date DATE,
-    p_page INTEGER DEFAULT 1,
-    p_page_size INTEGER DEFAULT 10
-)
-RETURNS SETOF transactions
-LANGUAGE plpgsql
-STABLE
-AS $$
-BEGIN
-    IF p_account_id IS NULL THEN
-        RAISE EXCEPTION 'Account ID cannot be null';
-    END IF;
-
-    IF p_start_date IS NULL OR p_end_date IS NULL
-       OR p_start_date > p_end_date THEN
-        RAISE EXCEPTION 'Invalid date range';
-    END IF;
-
-    IF p_page IS NULL OR p_page < 1 THEN
-        RAISE EXCEPTION 'Invalid page';
-    END IF;
-
-    IF p_page_size IS NULL
-       OR p_page_size NOT BETWEEN 1 AND 100 THEN
-        RAISE EXCEPTION 'Invalid page size';
-    END IF;
-
-    -- Half-open range keeps the whole end day (timestamptz column).
-    RETURN QUERY
-    SELECT t.*
-    FROM transactions t
-    WHERE t.account_id = p_account_id
-      AND t.transaction_date >= p_start_date
-      AND t.transaction_date < (p_end_date + 1)
-    ORDER BY t.transaction_date DESC,
-             t.transaction_id DESC
-        LIMIT p_page_size
-    OFFSET ((p_page::BIGINT - 1) * p_page_size);
-END;
+    SELECT *
+    FROM transactions
+    WHERE account_id = p_account_id
+    ORDER BY transaction_date DESC, transaction_id DESC
+    LIMIT p_page_size
+    OFFSET fn_page_offset(p_page, p_page_size);
 $$;
 
 -- ==========================================================
 -- GET ACCOUNT BALANCE (sum of credits and debits)
+-- Debits are stored negative, so the balance is the plain sum.
 -- ==========================================================
 CREATE OR REPLACE FUNCTION fn_transaction_balance_by_account(
     p_account_id UUID
 )
 RETURNS DECIMAL(18,2)
-LANGUAGE plpgsql
+LANGUAGE sql
 STABLE
 AS $$
-DECLARE
-    v_balance DECIMAL(18,2);
-BEGIN
-    IF p_account_id IS NULL THEN
-        RAISE EXCEPTION 'Account ID cannot be null';
-    END IF;
-
-    -- Trade debits are stored negative; manual 'D' values follow the caller's sign.
-    SELECT COALESCE(SUM(value), 0)
-    INTO v_balance
-    FROM transactions
-    WHERE account_id = p_account_id;
-
-    RETURN v_balance;
-END;
+    -- an unknown account has no row in the view: its balance is zero
+    SELECT COALESCE(
+        (SELECT balance FROM vw_account_balance WHERE account_id = p_account_id),
+        0.00)::DECIMAL(18,2);
 $$;
 
 -- ==========================================================
--- PAGINATION - COUNT FUNCTIONS
+-- LIST ACCOUNTS WITH NEGATIVE BALANCE (largest debt first)
 -- ==========================================================
-
--- COUNT BY ACCOUNT
-CREATE OR REPLACE FUNCTION fn_transaction_count_by_account(
-    p_account_id UUID
+CREATE OR REPLACE FUNCTION fn_transaction_list_negative_balances(
+    p_page INTEGER DEFAULT 1,
+    p_page_size INTEGER DEFAULT 10
 )
-RETURNS BIGINT
-LANGUAGE plpgsql
+RETURNS TABLE (
+    account_number VARCHAR,
+    client_name VARCHAR,
+    balance DECIMAL(18,2)
+)
+LANGUAGE sql
 STABLE
 AS $$
-DECLARE
-    v_total BIGINT;
-BEGIN
-    IF p_account_id IS NULL THEN
-        RAISE EXCEPTION 'Account ID cannot be null';
-    END IF;
-
-    SELECT COUNT(*)
-    INTO v_total
-    FROM transactions
-    WHERE account_id = p_account_id;
-
-    RETURN v_total;
-END;
-$$;
-
--- COUNT BY ACCOUNT AND PERIOD
-CREATE OR REPLACE FUNCTION fn_transaction_count_by_account_period(
-    p_account_id UUID,
-    p_start_date DATE,
-    p_end_date DATE
-)
-RETURNS BIGINT
-LANGUAGE plpgsql
-STABLE
-AS $$
-DECLARE
-    v_total BIGINT;
-BEGIN
-    IF p_account_id IS NULL THEN
-        RAISE EXCEPTION 'Account ID cannot be null';
-    END IF;
-
-    IF p_start_date IS NULL OR p_end_date IS NULL
-       OR p_start_date > p_end_date THEN
-        RAISE EXCEPTION 'Invalid date range';
-    END IF;
-
-    SELECT COUNT(*)
-    INTO v_total
-    FROM transactions
-    WHERE account_id = p_account_id
-      AND transaction_date >= p_start_date
-      AND transaction_date < (p_end_date + 1);
-
-    RETURN v_total;
-END;
+    SELECT a.number, c.name, SUM(t.value)::DECIMAL(18,2)
+    FROM accounts a
+    JOIN clients c ON c.client_id = a.client_id
+    JOIN transactions t ON t.account_id = a.account_id
+    GROUP BY a.account_id, a.number, c.name
+    HAVING SUM(t.value) < 0
+    ORDER BY SUM(t.value) ASC, a.number ASC
+    LIMIT p_page_size
+    OFFSET fn_page_offset(p_page, p_page_size);
 $$;

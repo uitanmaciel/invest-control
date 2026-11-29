@@ -1,6 +1,7 @@
 package br.com.investcontrol.domain.transactions.repositories;
 
 import br.com.investcontrol.domain.shared.valueobjects.Pagination;
+import br.com.investcontrol.domain.transactions.NegativeBalance;
 import br.com.investcontrol.domain.transactions.Transaction;
 
 import java.math.BigDecimal;
@@ -17,4 +18,5 @@ public interface TransactionRepository {
     Optional<Transaction> findById(UUID id);
     List<Transaction> listByAccount(UUID accountId, Pagination pagination);
     BigDecimal balance(UUID accountId);
+    List<NegativeBalance> listNegativeBalances(Pagination pagination);
 }

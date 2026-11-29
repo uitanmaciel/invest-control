@@ -1,6 +1,7 @@
 package br.com.investcontrol.infrastructure.transactions.repositories;
 
 import br.com.investcontrol.domain.shared.valueobjects.Pagination;
+import br.com.investcontrol.domain.transactions.NegativeBalance;
 import br.com.investcontrol.domain.transactions.Transaction;
 import br.com.investcontrol.domain.transactions.enums.TransactionType;
 import br.com.investcontrol.domain.transactions.repositories.TransactionRepository;
@@ -50,7 +51,7 @@ public class JdbcTransactionRepository implements TransactionRepository {
 
     @Override
     public void update(Transaction transaction) {
-        // the date is sent back unchanged: the procedure rejects a null date
+        // the date is sent back unchanged: the column does not accept null
         try (Connection c = factory.open();
              PreparedStatement ps = c.prepareStatement(
                      "CALL sp_transaction_update(?, ?::char, ?::numeric, ?::timestamptz)")) {
@@ -115,6 +116,27 @@ public class JdbcTransactionRepository implements TransactionRepository {
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getBigDecimal(1);
+            }
+        } catch (SQLException e) {
+            throw DatabaseErrorTranslator.translate(e);
+        }
+    }
+
+    @Override
+    public List<NegativeBalance> listNegativeBalances(Pagination pagination) {
+        try (Connection c = factory.open();
+             PreparedStatement ps = c.prepareStatement("SELECT * FROM fn_transaction_list_negative_balances(?, ?)")) {
+            ps.setInt(1, pagination.page());
+            ps.setInt(2, pagination.size());
+            try (ResultSet rs = ps.executeQuery()) {
+                List<NegativeBalance> balances = new ArrayList<>();
+                while (rs.next()) {
+                    balances.add(new NegativeBalance(
+                            rs.getString("account_number"),
+                            rs.getString("client_name"),
+                            rs.getBigDecimal("balance")));
+                }
+                return balances;
             }
         } catch (SQLException e) {
             throw DatabaseErrorTranslator.translate(e);

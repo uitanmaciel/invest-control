@@ -27,13 +27,13 @@ public class AccountService {
     }
 
     public void changeStatus(UUID id, AccountStatus status) {
-        Account account = repository.findById(id)
-                .orElseThrow(() -> new BusinessException("Conta não encontrada."));
+        Account account = find(id);
         account.changeStatus(status);
         repository.update(account);
     }
 
     public void delete(UUID id) {
+        find(id);
         repository.delete(id);
     }
 
@@ -43,5 +43,10 @@ public class AccountService {
 
     public List<Account> listByClient(UUID clientId, int page) {
         return repository.listByClient(clientId, Pagination.of(page, PAGE_SIZE));
+    }
+
+    private Account find(UUID id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new BusinessException("Conta não encontrada."));
     }
 }

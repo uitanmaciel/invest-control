@@ -3,7 +3,7 @@ package br.com.investcontrol.presentation.operations;
 import br.com.investcontrol.application.operations.OperationService;
 import br.com.investcontrol.domain.accounts.Account;
 import br.com.investcontrol.domain.assets.Asset;
-import br.com.investcontrol.domain.operations.Operation;
+import br.com.investcontrol.domain.operations.OperationDetail;
 import br.com.investcontrol.domain.operations.enums.OperationType;
 import br.com.investcontrol.domain.shared.exceptions.BusinessException;
 import br.com.investcontrol.presentation.accounts.AccountMenu;
@@ -19,7 +19,8 @@ public class OperationMenu {
 
     private static final String TITLE = "Compras e vendas";
     private static final String HINT = "Compras e vendas de ativos. O saldo e a posição são atualizados sozinhos.";
-    private static final List<String> HEADERS = List.of("Data", "Tipo", "Quantidade", "Ativo", "Preço por papel");
+    private static final List<String> HEADERS = List.of(
+            "Data", "Tipo", "Quantidade", "Ativo", "Preço por papel", "Total (R$)");
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/uuuu");
     private static final List<String> OPTIONS = List.of(
             "Registrar uma compra ou venda",
@@ -86,12 +87,13 @@ public class OperationMenu {
                 HEADERS, page -> service.listByAccount(account.id(), page), this::cells);
     }
 
-    private List<String> cells(Operation o) {
+    private List<String> cells(OperationDetail o) {
         return List.of(
                 o.date().format(DATE_FORMAT),
                 o.type() == OperationType.BUY ? "Compra" : "Venda",
                 String.valueOf(o.quantity()),
-                assetMenu.label(o.assetId()),
-                o.unitPrice().toPlainString());
+                o.ticker(),
+                o.unitPrice().toPlainString(),
+                o.totalValue().toPlainString());
     }
 }

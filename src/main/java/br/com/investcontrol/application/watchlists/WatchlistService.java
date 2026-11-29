@@ -4,6 +4,7 @@ import br.com.investcontrol.domain.assets.Asset;
 import br.com.investcontrol.domain.shared.exceptions.BusinessException;
 import br.com.investcontrol.domain.shared.valueobjects.Pagination;
 import br.com.investcontrol.domain.watchlists.Watchlist;
+import br.com.investcontrol.domain.watchlists.WatchlistSummary;
 import br.com.investcontrol.domain.watchlists.repositories.WatchlistRepository;
 import br.com.investcontrol.domain.watchlists.valueobjects.WatchlistName;
 
@@ -32,10 +33,11 @@ public class WatchlistService {
     }
 
     public void delete(UUID id) {
+        find(id);
         repository.delete(id);
     }
 
-    public List<Watchlist> listByAccount(UUID accountId, int page) {
+    public List<WatchlistSummary> listByAccount(UUID accountId, int page) {
         return repository.listByAccount(accountId, Pagination.of(page, PAGE_SIZE));
     }
 
@@ -44,6 +46,9 @@ public class WatchlistService {
     }
 
     public void removeAsset(UUID watchlistId, UUID assetId) {
+        if (!repository.containsAsset(watchlistId, assetId)) {
+            throw new BusinessException("Este ativo não está nesta lista.");
+        }
         repository.removeAsset(watchlistId, assetId);
     }
 

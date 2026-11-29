@@ -17,7 +17,6 @@ BEGIN
     VALUES(p_name, p_cpf, p_email, p_phone)
     RETURNING client_id INTO p_client_id;
 
-    -- every client gets one active account in the same transaction, numbered by the sequence
     CALL sp_account_create(p_client_id, v_account_id);
 END;
 $$;
@@ -31,41 +30,25 @@ CREATE OR REPLACE PROCEDURE sp_client_update(
     IN p_email VARCHAR(100),
     IN p_phone VARCHAR(20)
 )
-LANGUAGE plpgsql
+LANGUAGE sql
 AS $$
-BEGIN
-UPDATE clients
-SET
-    name = p_name,
-    email = p_email,
-    phone = p_phone,
-    updated_at = CURRENT_TIMESTAMP
-WHERE client_id = p_client_id;
-
-IF NOT FOUND THEN
-        RAISE EXCEPTION
-            'Client not found: %', p_client_id;
-END IF;
-END;
+    UPDATE clients
+    SET
+        name = p_name,
+        email = p_email,
+        phone = p_phone,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE client_id = p_client_id;
 $$;
 
 -- ====================================================================
 -- DELETE CLIENT
 -- ====================================================================
-
 CREATE OR REPLACE PROCEDURE sp_client_delete(
     IN p_client_id UUID
 )
-LANGUAGE plpgsql
+LANGUAGE sql
 AS $$
-BEGIN
-DELETE FROM clients
-WHERE client_id = p_client_id;
-
-IF NOT FOUND THEN
-        RAISE EXCEPTION
-            'Client not found: %', p_client_id;
-END IF;
-END;
+    DELETE FROM clients
+    WHERE client_id = p_client_id;
 $$;
-

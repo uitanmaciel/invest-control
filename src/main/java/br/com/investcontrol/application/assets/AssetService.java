@@ -24,13 +24,13 @@ public class AssetService {
     }
 
     public void update(UUID id, String ticker, String companyName, String type) {
-        Asset asset = repository.findById(id)
-                .orElseThrow(() -> new BusinessException("Ativo não encontrado."));
+        Asset asset = find(id);
         asset.changeDetails(Ticker.of(ticker), CompanyName.of(companyName), AssetType.of(type));
         repository.update(asset);
     }
 
     public void delete(UUID id) {
+        find(id);
         repository.delete(id);
     }
 
@@ -40,5 +40,10 @@ public class AssetService {
 
     public Optional<Asset> findByTicker(String ticker) {
         return repository.findByTicker(Ticker.of(ticker));
+    }
+
+    private Asset find(UUID id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new BusinessException("Ativo não encontrado."));
     }
 }

@@ -9,6 +9,7 @@ run() {
 
 cd /database
 run schema.sql
-for f in functions/*.sql procedures/*.sql procedures/business/*.sql; do run "$f"; done
+# views come before the functions, which return their rows
 run views.sql
+for f in functions/*.sql procedures/*.sql procedures/business/*.sql; do run "$f"; done
 run seed.sql

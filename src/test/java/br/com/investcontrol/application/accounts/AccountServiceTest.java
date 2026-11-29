@@ -53,6 +53,11 @@ class AccountServiceTest {
     }
 
     @Test
+    void doesNotDeleteMissingAccount() {
+        assertThrows(BusinessException.class, () -> service.delete(UUID.randomUUID()));
+    }
+
+    @Test
     void doesNotChangeMissingAccount() {
         assertThrows(BusinessException.class,
                 () -> service.changeStatus(UUID.randomUUID(), AccountStatus.INACTIVE));

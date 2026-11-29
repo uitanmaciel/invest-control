@@ -33,13 +33,13 @@ public class ClientService {
     }
 
     public void update(UUID id, String name, String email, String phone) {
-        Client client = repository.findById(id)
-                .orElseThrow(() -> new BusinessException("Cliente não encontrado."));
+        Client client = find(id);
         client.changeDetails(Name.of(name), Email.of(email), Phone.ofNullable(phone));
         repository.update(client);
     }
 
     public void delete(UUID id) {
+        find(id);
         repository.delete(id);
     }
 
@@ -53,5 +53,10 @@ public class ClientService {
 
     public List<Client> findByName(String name, int page) {
         return repository.findByName(Name.of(name), Pagination.of(page, PAGE_SIZE));
+    }
+
+    private Client find(UUID id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new BusinessException("Cliente não encontrado."));
     }
 }

@@ -20,27 +20,6 @@ BEGIN
     WHERE account_id = p_account_id
     FOR UPDATE;
 
-    IF NOT FOUND THEN
-            RAISE EXCEPTION 'Account not found';
-    END IF;
-
-    -- Validate operation parameters.
-    IF p_type IS NULL OR p_type NOT IN ('C', 'V') THEN
-        RAISE EXCEPTION 'Invalid operation type';
-    END IF;
-
-    IF p_amount IS NULL OR p_amount <= 0 THEN
-        RAISE EXCEPTION 'Invalid amount';
-    END IF;
-
-    IF p_price IS NULL OR p_price <= 0 THEN
-        RAISE EXCEPTION 'Invalid price';
-    END IF;
-
-    IF p_operation_date IS NULL THEN
-        RAISE EXCEPTION 'Operation date is required';
-    END IF;
-
     -- Calculate financial value.
     v_value := ROUND(p_amount * p_price, 2);
 
@@ -64,7 +43,7 @@ BEGIN
     );
 
     -- 2. Register financial transaction.
-    CALL sp_transaction_create (
+    CALL sp_transaction_create(
         p_account_id,
         p_operation_id,
         v_transaction_type,

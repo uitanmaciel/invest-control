@@ -8,7 +8,6 @@ import br.com.investcontrol.presentation.shared.InputCancelledException;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 public class AssetMenu {
 
@@ -59,11 +58,6 @@ public class AssetMenu {
             console.show("Nenhum ativo com esse código. Confira o ticker e tente de novo.");
         }
         return asset;
-    }
-
-    /** Ticker of an asset for display, used where only the id is known. */
-    public String label(UUID assetId) {
-        return service.findById(assetId).map(a -> a.ticker().value()).orElse("(ativo não encontrado)");
     }
 
     private void register() {

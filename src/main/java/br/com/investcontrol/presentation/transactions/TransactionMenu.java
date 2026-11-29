@@ -26,7 +26,9 @@ public class TransactionMenu {
             "Excluir uma movimentação manual",
             "Ver as movimentações de uma conta",
             "Ver o saldo de uma conta",
+            "Ver as contas com saldo negativo",
             "Voltar");
+    private static final List<String> NEGATIVE_HEADERS = List.of("Número da conta", "Cliente", "Saldo (R$)");
     private static final List<TransactionType> TYPES = List.of(TransactionType.CREDIT, TransactionType.DEBIT);
 
     private final Console console;
@@ -54,6 +56,7 @@ public class TransactionMenu {
                     case 4 -> accountMenu.selectAccount().ifPresent(this::list);
                     case 5 -> accountMenu.selectAccount().ifPresent(a ->
                             console.show("Saldo da conta " + a.number() + ": R$ " + service.balance(a.id())));
+                    case 6 -> listNegativeBalances();
                     default -> {
                     }
                 }
@@ -114,6 +117,12 @@ public class TransactionMenu {
         console.showPaged("Movimentações da conta " + account.number(),
                 "Esta conta ainda não tem movimentações.", HEADERS,
                 page -> service.listByAccount(account.id(), page), this::cells);
+    }
+
+    private void listNegativeBalances() {
+        console.showPaged("Contas com saldo negativo", "Nenhuma conta está com saldo negativo.",
+                NEGATIVE_HEADERS, service::listNegativeBalances,
+                b -> List.of(b.accountNumber(), b.clientName(), b.balance().toPlainString()));
     }
 
     private List<String> cells(Transaction t) {

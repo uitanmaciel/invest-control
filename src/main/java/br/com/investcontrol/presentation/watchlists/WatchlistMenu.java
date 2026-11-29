@@ -4,7 +4,7 @@ import br.com.investcontrol.application.watchlists.WatchlistService;
 import br.com.investcontrol.domain.accounts.Account;
 import br.com.investcontrol.domain.assets.Asset;
 import br.com.investcontrol.domain.shared.exceptions.BusinessException;
-import br.com.investcontrol.domain.watchlists.Watchlist;
+import br.com.investcontrol.domain.watchlists.WatchlistSummary;
 import br.com.investcontrol.presentation.accounts.AccountMenu;
 import br.com.investcontrol.presentation.assets.AssetMenu;
 import br.com.investcontrol.presentation.shared.Console;
@@ -17,7 +17,7 @@ public class WatchlistMenu {
 
     private static final String TITLE = "Listas de desejo";
     private static final String HINT = "Listas de ativos que você quer acompanhar, como Favoritos ou Dividendos.";
-    private static final List<String> LIST_HEADERS = List.of("Nome da lista");
+    private static final List<String> LIST_HEADERS = List.of("Nome da lista", "Ativos");
     private static final List<String> ASSET_HEADERS = List.of("Código", "Empresa", "Tipo");
     private static final List<String> OPTIONS = List.of(
             "Criar uma nova lista",
@@ -78,7 +78,7 @@ public class WatchlistMenu {
 
     private void list(Account account) {
         console.showPaged("Listas da conta " + account.number(), "Esta conta ainda não tem listas.", LIST_HEADERS,
-                page -> service.listByAccount(account.id(), page), w -> List.of(w.name().value()));
+                page -> service.listByAccount(account.id(), page), this::listCells);
     }
 
     private void addAsset() {
@@ -117,13 +117,17 @@ public class WatchlistMenu {
         });
     }
 
-    private Optional<Watchlist> selectWatchlist() {
+    private Optional<WatchlistSummary> selectWatchlist() {
         Optional<Account> account = accountMenu.selectAccount();
         if (account.isEmpty()) {
             return Optional.empty();
         }
         return console.choosePaged("Escolha a lista", "Esta conta ainda não tem listas.", LIST_HEADERS,
-                page -> service.listByAccount(account.get().id(), page), w -> List.of(w.name().value()));
+                page -> service.listByAccount(account.get().id(), page), this::listCells);
+    }
+
+    private List<String> listCells(WatchlistSummary w) {
+        return List.of(w.name(), String.valueOf(w.assetsCount()));
     }
 
     private List<String> assetCells(Asset a) {
