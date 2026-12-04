@@ -1,134 +1,98 @@
 package br.com.investcontrol.presentation.shared;
 
-import com.googlecode.lanterna.SGR;
-import com.googlecode.lanterna.TerminalPosition;
-import com.googlecode.lanterna.TextColor;
-import com.googlecode.lanterna.graphics.TextGraphics;
-import com.googlecode.lanterna.input.KeyStroke;
-import com.googlecode.lanterna.input.KeyType;
-import com.googlecode.lanterna.screen.Screen;
-
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 
 /**
- * Full-screen keyboard interface on top of a Lanterna screen: menus, tables, text input and messages.
- * Every method redraws the whole screen. Esc always means "go back".
+ * Text interface on the regular terminal: numbered menus, tables, typed input and messages.
+ * Type the number of an option, press Enter or type 0 to go back, and type "voltar" to cancel a field.
  */
 public class Console {
 
-    private static final int LEFT = 2;
-    private static final int TOP = 2;
-    private static final int GAP = 2;
+    private static final int MAX_WIDTH = 110;
     private static final int MIN_COLUMN = 8;
-    private static final String MENU_FOOTER =
-            "Setas para escolher  •  Enter para abrir  •  número para atalho  •  Esc para voltar";
-    private static final String LIST_FOOTER =
-            "Setas para escolher  •  Enter para selecionar  •  N próxima página  •  P página anterior  •  Esc para voltar";
-    private static final String BROWSE_FOOTER =
-            "Setas para navegar  •  N próxima página  •  P página anterior  •  Esc para voltar";
-    private static final String INPUT_FOOTER = "Enter para confirmar  •  Esc para cancelar";
-    private static final String CONFIRM_FOOTER = "S para sim  •  N para não";
+    private static final int GAP = 2;
+    private static final String BACK_WORD = "voltar";
 
-    private final Screen screen;
+    private final BufferedReader in;
+    private final PrintStream out;
     private final List<String> messages = new ArrayList<>();
     private String title = "";
 
-    public Console(Screen screen) {
-        this.screen = screen;
+    public Console(InputStream in, PrintStream out) {
+        this.in = new BufferedReader(new InputStreamReader(in, inputCharset()));
+        this.out = out;
     }
 
-    /** Queues a message to be shown on the next screen; it disappears after the next key. */
+    /** Queues a message to be shown with the next screen. */
     public void show(String text) {
         messages.add(text);
     }
 
     /**
-     * Shows a hint line and the options, and returns the chosen index (0-based), or -1 when the user goes back.
+     * Shows a hint line and the numbered options, and returns the chosen index (0-based),
+     * or -1 when the user goes back.
      */
     public int menu(String title, String hint, List<String> options) {
         this.title = title;
-        int selected = 0;
+        List<String> body = new ArrayList<>();
+        body.add(hint);
+        body.add("");
+        for (int i = 0; i < options.size(); i++) {
+            body.add((i + 1) + ") " + options.get(i));
+        }
         while (true) {
-            List<String> body = new ArrayList<>();
-            body.add(hint);
-            body.add("");
-            for (int i = 0; i < options.size(); i++) {
-                body.add((i + 1) + ") " + options.get(i));
+            draw(body);
+            String answer = ask("Opção (número, Enter ou 0 para voltar): ");
+            if (answer.isEmpty() || answer.equals("0")) {
+                return -1;
             }
-            render(body, selected + 2, 1, MENU_FOOTER, null);
-            KeyStroke key = next();
-            switch (key.getKeyType()) {
-                case ArrowUp -> selected = Math.max(0, selected - 1);
-                case ArrowDown -> selected = Math.min(options.size() - 1, selected + 1);
-                case Enter -> {
-                    return selected;
-                }
-                case Escape -> {
-                    return -1;
-                }
-                case Character -> {
-                    char c = key.getCharacter();
-                    if (c == '0') {
-                        return -1;
-                    }
-                    if (c >= '1' && c <= '0' + Math.min(options.size(), 9)) {
-                        return c - '1';
-                    }
-                }
-                default -> {
-                }
+            int choice = numberOf(answer, options.size());
+            if (choice > 0) {
+                return choice - 1;
             }
+            show("Opção inválida.");
         }
     }
 
-    /** Reads one line of text. Esc throws InputCancelledException so the menu can go back. */
+    /** Reads one line of text. Typing "voltar" throws InputCancelledException so the menu can go back. */
     public String read(String label) {
-        StringBuilder buffer = new StringBuilder();
-        while (true) {
-            String line = label + ": " + buffer;
-            TerminalPosition cursor = new TerminalPosition(LEFT + line.length(), TOP);
-            render(List.of(line), -1, 0, INPUT_FOOTER, cursor);
-            KeyStroke key = next();
-            switch (key.getKeyType()) {
-                case Character -> buffer.append(key.getCharacter());
-                case Backspace -> {
-                    if (!buffer.isEmpty()) {
-                        buffer.deleteCharAt(buffer.length() - 1);
-                    }
-                }
-                case Enter -> {
-                    return buffer.toString().trim();
-                }
-                case Escape -> throw new InputCancelledException();
-                default -> {
-                }
-            }
+        draw(List.of());
+        String answer = ask(label + " (ou 'voltar' para cancelar): ");
+        if (answer.equalsIgnoreCase(BACK_WORD)) {
+            throw new InputCancelledException();
         }
+        return answer;
     }
 
-    /** Yes/no question: S or Y confirms, anything else declines. */
+    /** Yes/no question: s or y (also sim/yes) confirms, anything else declines. */
     public boolean confirm(String question) {
-        render(List.of(question), -1, 0, CONFIRM_FOOTER, null);
-        KeyStroke key = next();
-        return key.getKeyType() == KeyType.Character && "sSyY".indexOf(key.getCharacter()) >= 0;
+        draw(List.of(question));
+        String answer = ask("[S/N]: ").toLowerCase(Locale.ROOT);
+        return answer.equals("s") || answer.equals("sim") || answer.equals("y") || answer.equals("yes");
     }
 
     /**
-     * Shows pages of items as a table; Enter picks one and Esc returns empty. A single match is picked
-     * directly, so the user is never asked for a number that has only one option.
+     * Shows pages of items as a numbered table; typing an item's number picks it, and 0 returns empty.
+     * A single match is picked directly, so the user is never asked for a number that has only one option.
      */
     public <T> Optional<T> choosePaged(String title, String emptyMessage, List<String> headers,
                                        IntFunction<List<T>> fetchPage, Function<T, List<String>> row) {
         return paged(title, emptyMessage, headers, fetchPage, row, true);
     }
 
-    /** Shows pages of items as a table for reading only; Esc goes back. */
+    /** Shows pages of items as a table for reading only; 0 (or Enter) goes back. */
     public <T> void showPaged(String title, String emptyMessage, List<String> headers,
                               IntFunction<List<T>> fetchPage, Function<T, List<String>> row) {
         paged(title, emptyMessage, headers, fetchPage, row, false);
@@ -146,58 +110,59 @@ public class Console {
         if (selectable && items.size() == 1) {
             return Optional.of(items.get(0));
         }
-        int selected = 0;
         while (true) {
             this.title = title + " (página " + page + ")";
+            List<String> tableHeaders = new ArrayList<>();
+            if (selectable) {
+                tableHeaders.add("Nº");
+            }
+            tableHeaders.addAll(headers);
             List<List<String>> rows = new ArrayList<>();
-            for (T item : items) {
-                rows.add(row.apply(item));
+            for (int i = 0; i < items.size(); i++) {
+                List<String> cells = new ArrayList<>();
+                if (selectable) {
+                    cells.add(String.valueOf(i + 1));
+                }
+                cells.addAll(row.apply(items.get(i)));
+                rows.add(cells);
             }
-            List<String> lines = table(headers, rows, columns() - LEFT * 2);
-            render(lines, selectable ? selected + 2 : -1, 2,
-                    selectable ? LIST_FOOTER : BROWSE_FOOTER, null);
-            KeyStroke key = next();
+            draw(table(tableHeaders, rows, MAX_WIDTH));
+
+            String prompt = selectable
+                    ? "Nº para escolher, N próxima página, P página anterior, 0 para voltar: "
+                    : "N próxima página, P página anterior, 0 para voltar: ";
+            String answer = ask(prompt).toLowerCase(Locale.ROOT);
+            if (answer.isEmpty() || answer.equals("0")) {
+                return Optional.empty();
+            }
             int direction = 0;
-            switch (key.getKeyType()) {
-                case ArrowUp -> selected = Math.max(0, selected - 1);
-                case ArrowDown -> selected = Math.min(items.size() - 1, selected + 1);
-                case Enter -> {
-                    if (selectable) {
-                        return Optional.of(items.get(selected));
-                    }
-                }
-                case Escape -> {
-                    return Optional.empty();
-                }
-                case PageDown -> direction = 1;
-                case PageUp -> direction = -1;
-                case Character -> {
-                    char c = key.getCharacter();
-                    if (c == 'n' || c == 'N') {
-                        direction = 1;
-                    } else if (c == 'p' || c == 'P') {
-                        direction = -1;
-                    }
-                }
-                default -> {
-                }
+            if (answer.equals("n")) {
+                direction = 1;
+            } else if (answer.equals("p")) {
+                direction = -1;
+            } else if (selectable && numberOf(answer, items.size()) > 0) {
+                return Optional.of(items.get(numberOf(answer, items.size()) - 1));
+            } else {
+                show("Opção inválida.");
+                continue;
             }
-            if (direction != 0 && page + direction >= 1) {
-                List<T> next = fetchPage.apply(page + direction);
-                if (next.isEmpty()) {
-                    show("Não há mais resultados.");
-                } else {
-                    page += direction;
-                    items = next;
-                    selected = 0;
-                }
+            if (page + direction < 1) {
+                show("Você já está na primeira página.");
+                continue;
+            }
+            List<T> next = fetchPage.apply(page + direction);
+            if (next.isEmpty()) {
+                show("Não há mais resultados.");
+            } else {
+                page += direction;
+                items = next;
             }
         }
     }
 
     /**
      * Formats a header, a separator and the rows with aligned columns that fit the width.
-     * The widest columns are shortened first when the screen is too narrow.
+     * The widest columns are shortened first when the line is too wide.
      */
     static List<String> table(List<String> headers, List<List<String>> rows, int available) {
         int count = headers.size();
@@ -248,69 +213,50 @@ public class Console {
         return sb.toString();
     }
 
-    private int columns() {
-        return screen.getTerminalSize().getColumns();
+    /** Returns the number typed by the user if it is between 1 and max, otherwise -1. */
+    private static int numberOf(String answer, int max) {
+        if (!answer.matches("\\d{1,6}")) {
+            return -1;
+        }
+        int number = Integer.parseInt(answer);
+        return number >= 1 && number <= max ? number : -1;
+    }
+
+    /** Prints the title line, the body and any pending messages. */
+    private void draw(List<String> body) {
+        out.println();
+        out.println("=== InvestControl > " + title + " ===");
+        out.println();
+        body.forEach(out::println);
+        for (String message : messages) {
+            out.println("! " + message);
+        }
+    }
+
+    /** Prints the prompt, reads one line and clears the pending messages. */
+    private String ask(String prompt) {
+        out.print(prompt);
+        out.flush();
+        String line;
+        try {
+            line = in.readLine();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        if (line == null) {
+            throw new UncheckedIOException(new IOException("Entrada encerrada"));
+        }
+        messages.clear();
+        return line.strip();
     }
 
     /**
-     * Draws the header, the body (with an optional highlighted row), messages and the footer.
-     * The first {@code headerRows} body lines are drawn as table headings.
+     * Charset used to decode typed text: the console's own charset when Java knows it, so accents typed
+     * in the terminal arrive correctly.
      */
-    private void render(List<String> body, int highlighted, int headerRows, String footer, TerminalPosition cursor) {
-        try {
-            screen.clear();
-            TextGraphics g = screen.newTextGraphics();
-            int columns = columns();
-            int rows = screen.getTerminalSize().getRows();
-
-            g.setForegroundColor(TextColor.ANSI.WHITE).setBackgroundColor(TextColor.ANSI.BLUE)
-                    .enableModifiers(SGR.BOLD);
-            g.putString(0, 0, pad(" InvestControl  ›  " + title, columns));
-            g.disableModifiers(SGR.BOLD);
-            g.setBackgroundColor(TextColor.ANSI.DEFAULT).setForegroundColor(TextColor.ANSI.DEFAULT);
-
-            int width = columns - LEFT * 2;
-            int bodyLimit = rows - TOP - 5;
-            for (int i = 0; i < body.size() && i < bodyLimit; i++) {
-                int row = TOP + i;
-                if (i == highlighted) {
-                    g.setBackgroundColor(TextColor.ANSI.CYAN).setForegroundColor(TextColor.ANSI.BLACK);
-                    g.putString(LEFT, row, pad(body.get(i), width));
-                } else if (i < headerRows) {
-                    g.setForegroundColor(TextColor.ANSI.CYAN).enableModifiers(SGR.BOLD);
-                    g.putString(LEFT, row, fit(body.get(i), width));
-                    g.disableModifiers(SGR.BOLD);
-                } else {
-                    g.putString(LEFT, row, fit(body.get(i), width));
-                }
-                g.setBackgroundColor(TextColor.ANSI.DEFAULT).setForegroundColor(TextColor.ANSI.DEFAULT);
-            }
-
-            g.setForegroundColor(TextColor.ANSI.YELLOW);
-            int from = Math.max(0, messages.size() - 2);
-            for (int i = from; i < messages.size(); i++) {
-                g.putString(LEFT, rows - 4 + (i - from), fit(messages.get(i), width));
-            }
-
-            g.setForegroundColor(TextColor.ANSI.CYAN);
-            g.putString(LEFT, rows - 1, fit(footer, columns - LEFT));
-
-            screen.setCursorPosition(cursor);
-            screen.refresh();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    /** Waits for a key. Messages are cleared once the user has seen a screen and pressed a key. */
-    private KeyStroke next() {
-        try {
-            KeyStroke key = screen.readInput();
-            messages.clear();
-            return key;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+    private static Charset inputCharset() {
+        String name = System.getProperty("stdin.encoding");
+        return name != null ? Charset.forName(name) : Charset.defaultCharset();
     }
 
     private static String fit(String text, int width) {

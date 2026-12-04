@@ -30,11 +30,7 @@ import br.com.investcontrol.infrastructure.positions.repositories.JdbcPositionRe
 import br.com.investcontrol.infrastructure.realizedresults.repositories.JdbcRealizedResultRepository;
 import br.com.investcontrol.infrastructure.watchlists.repositories.JdbcWatchlistRepository;
 
-import com.googlecode.lanterna.screen.Screen;
-import com.googlecode.lanterna.screen.TerminalScreen;
-import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
-
-import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 
 public class Main {
@@ -43,20 +39,18 @@ public class Main {
             "Clientes", "Contas", "Ativos", "Compras e vendas", "Movimentações de dinheiro",
             "Posições (o que você tem)", "Resultados (lucros e prejuízos)", "Listas de desejo", "Sair do sistema");
 
-    public static void main(String[] args) throws IOException {
-        Screen screen = new TerminalScreen(new DefaultTerminalFactory().createTerminal());
-        screen.startScreen();
+    public static void main(String[] args) {
         try {
-            run(screen);
-        } finally {
-            screen.stopScreen();
+            run(new Console(System.in, System.out));
+        } catch (UncheckedIOException e) {
+            System.out.println();
+            System.out.println("Entrada encerrada. Até logo!");
         }
     }
 
-    /** Wires the layers and runs the main menu until the user leaves. Takes the screen so tests can pass a virtual one. */
-    public static void run(Screen screen) {
+    /** Wires the layers and runs the main menu until the user leaves. */
+    public static void run(Console console) {
         DatabaseErrorTranslator.configureLog();
-        var console = new Console(screen);
 
         Configuration configuration;
         try {
